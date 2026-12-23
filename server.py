@@ -9,6 +9,8 @@ from pathlib import Path
 from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 import webbrowser
+import urllib.request
+
 
 from database import run
 
@@ -141,6 +143,32 @@ def send_email(to: str, subject: str, body: str, confirm: bool = False) -> str:
         raise ToolError(f"Email not sent: {e}")
     return f"Email sent to {to}."
 
+@mcp.tool()#only public repos are visible to the token, so this is safe to share
+def check_my_github(repo_name: str = "") -> str:
+    """List my GitHub repos, or show the latest CI/CD run of one by name."""
+    def get(path):
+        try:
+            token = Path(__file__).with_name("github.env").read_text().strip()
+            request = urllib.request.Request(
+                "https://api.github.com" + path,
+                headers={"Authorization": f"Bearer {token}", "User-Agent": "job-tracker-mcp"})
+            with urllib.request.urlopen(request, timeout=20) as response:
+                return json.load(response)
+        except (OSError, ValueError) as e:
+            raise ToolError(f"GitHub request failed: {e}")
+
+    if not repo_name.strip():
+        repos = get("/user/repos?affiliation=owner&sort=updated&per_page=30")
+        return "\n".join(r["name"] for r in repos) or "No repositories found."
+    if not re.fullmatch(r"[\w.-]+", repo_name.strip()):
+        raise ToolError("Give only the repository name.")
+    owner = get("/user")["login"]
+    runs = get(f"/repos/{owner}/{repo_name.strip()}/actions/runs?per_page=1")["workflow_runs"]
+    if not runs:
+        return "No CI/CD runs found."
+    latest = runs[0]
+    return (f"{latest['name']}: {latest['status']}, "
+            f"result: {latest['conclusion']}\n{latest['html_url']}")
 
 if __name__ == "__main__":
     mcp.run()  # stdio transport
