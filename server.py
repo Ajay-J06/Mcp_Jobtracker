@@ -6,6 +6,7 @@ from urllib.parse import urlencode
 
 from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
+import webbrowser
 
 from database import run
 
@@ -106,12 +107,15 @@ def follow_up_email(company: str, role: str) -> str:
     )
 
 @mcp.tool()
-def linkedin_people_search(name: str) -> str:
-    """Build a LinkedIn people search link for a name. Does not fetch profiles."""
+def linkedin_people_search(name: str, open_browser: bool = True) -> str:
+    """Build a LinkedIn people search link for a name and open it in the browser."""
     if not name.strip():
         raise ToolError("name cannot be empty.")
     params = {"keywords": name.strip()}
-    return "https://www.linkedin.com/search/results/people/?" + urlencode(params)
+    url = "https://www.linkedin.com/search/results/people/?" + urlencode(params)
+    if open_browser:
+        webbrowser.open(url)
+    return url
 
 if __name__ == "__main__":
     mcp.run()  # stdio transport
