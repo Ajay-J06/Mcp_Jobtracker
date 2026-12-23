@@ -105,6 +105,13 @@ def follow_up_email(company: str, role: str) -> str:
         f"{role} position at {company}. Do not invent details about me."
     )
 
+@mcp.tool()
+def linkedin_people_search(name: str) -> str:
+    """Build a LinkedIn people search link for a name. Does not fetch profiles."""
+    if not name.strip():
+        raise ToolError("name cannot be empty.")
+    params = {"keywords": name.strip()}
+    return "https://www.linkedin.com/search/results/people/?" + urlencode(params)
 
 if __name__ == "__main__":
     mcp.run()  # stdio transport
