@@ -1,5 +1,6 @@
+import json
 import re
-from datetime import date, timedelta#Calculates the difference between dates.   
+from datetime import date, timedelta
 from typing import Literal
 
 from mcp.server import MCPServer
@@ -9,7 +10,8 @@ from database import run
 
 mcp = MCPServer("Job Application Tracker")
 
-@mcp.tool() 
+
+@mcp.tool()
 def add_application(company: str, role: str, applied_on: str = "") -> str:
     """Save a job application. applied_on is YYYY-MM-DD and defaults to today."""
     company, role = company.strip(), role.strip()
@@ -74,6 +76,22 @@ def match_skills(job_description: str, my_skills: list[str]) -> dict:
         "not_mentioned": [s for s in skills if s not in matched],
         "percent_of_your_skills_mentioned": round(100 * len(matched) / len(skills)),
     }
+
+
+@mcp.resource("jobs://applications", mime_type="application/json")
+def all_applications() -> str:
+    """Every saved job application."""
+    rows, _, _ = run("SELECT * FROM applications ORDER BY applied_on")
+    return json.dumps(rows, indent=2)
+
+
+@mcp.prompt()
+def follow_up_email(company: str, role: str) -> str:
+    """Draft a polite follow-up email for an application."""
+    return (
+        f"Write a short, polite follow-up email about my application for the "
+        f"{role} position at {company}. Do not invent details about me."
+    )
 
 
 if __name__ == "__main__":
