@@ -3,7 +3,9 @@ import re
 from datetime import date, timedelta
 from typing import Literal
 from urllib.parse import urlencode
-
+import smtplib
+from email.message import EmailMessage
+from pathlib import Path
 from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 import webbrowser
@@ -116,6 +118,29 @@ def linkedin_people_search(name: str, open_browser: bool = True) -> str:
     if open_browser:
         webbrowser.open(url)
     return url
+
+@mcp.tool()
+def send_email(to: str, subject: str, body: str, confirm: bool = False) -> str:
+    """Email one person. Previews only, unless confirm is true."""
+    if not re.fullmatch(r"[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+", to):
+        raise ToolError("Give exactly one valid email address.")
+    if not subject.strip() or not body.strip():
+        raise ToolError("subject and body cannot be empty.")
+    if not confirm:
+        return f"PREVIEW (not sent)\nTo: {to}\nSubject: {subject}\n\n{body}"
+    try:
+        config = Path(__file__).with_name("mail.env")
+        sender, password = config.read_text().split("\n", 1)
+        msg = EmailMessage()
+        msg["From"], msg["To"], msg["Subject"] = sender.strip(), to, subject
+        msg.set_content(body)
+        with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=20) as smtp:
+            smtp.login(sender.strip(), password.strip())
+            smtp.send_message(msg)
+    except (OSError, ValueError, smtplib.SMTPException) as e:
+        raise ToolError(f"Email not sent: {e}")
+    return f"Email sent to {to}."
+
 
 if __name__ == "__main__":
     mcp.run()  # stdio transport
