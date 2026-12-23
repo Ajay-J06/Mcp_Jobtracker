@@ -2,6 +2,7 @@ import json
 import re
 from datetime import date, timedelta
 from typing import Literal
+from urllib.parse import urlencode
 
 from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
@@ -76,6 +77,17 @@ def match_skills(job_description: str, my_skills: list[str]) -> dict:
         "not_mentioned": [s for s in skills if s not in matched],
         "percent_of_your_skills_mentioned": round(100 * len(matched) / len(skills)),
     }
+
+
+@mcp.tool()
+def linkedin_job_search(keywords: str, location: str = "India", past_week: bool = True) -> str:
+    """Build a LinkedIn entry-level job search link to open in a browser. Does not fetch results."""
+    if not keywords.strip():
+        raise ToolError("keywords cannot be empty.")
+    params = {"keywords": keywords.strip(), "location": location.strip(), "f_E": "2"}
+    if past_week:
+        params["f_TPR"] = "r604800"
+    return "https://www.linkedin.com/jobs/search/?" + urlencode(params)
 
 
 @mcp.resource("jobs://applications", mime_type="application/json")
