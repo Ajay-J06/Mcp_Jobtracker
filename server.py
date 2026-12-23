@@ -1,0 +1,80 @@
+import re
+from datetime import date, timedelta#Calculates the difference between dates.   
+from typing import Literal
+
+from mcp.server import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
+
+from database import run
+
+mcp = MCPServer("Job Application Tracker")
+
+@mcp.tool() 
+def add_application(company: str, role: str, applied_on: str = "") -> str:
+    """Save a job application. applied_on is YYYY-MM-DD and defaults to today."""
+    company, role = company.strip(), role.strip()
+    if not company or not role:
+        raise ToolError("company and role cannot be empty.")
+    try:
+        day = date.fromisoformat(applied_on) if applied_on else date.today()
+    except ValueError:
+        raise ToolError("applied_on must be a real date in YYYY-MM-DD format.")
+    if day > date.today():
+        raise ToolError("applied_on cannot be in the future.")
+    _, new_id, _ = run(
+        "INSERT INTO applications (company, role, applied_on) VALUES (?, ?, ?)",
+        (company, role, day.isoformat()),
+    )
+    return f"Saved application #{new_id}: {role} at {company} ({day})."
+
+
+@mcp.tool()
+def list_follow_ups(days: int = 7) -> list[dict]:
+    """List applications still in 'applied' status that are at least `days` days old."""
+    if not 0 <= days <= 365:
+        raise ToolError("days must be between 0 and 365.")
+    cutoff = (date.today() - timedelta(days=days)).isoformat()
+    rows, _, _ = run(
+        "SELECT * FROM applications WHERE status = 'applied' AND applied_on <= ? "
+        "ORDER BY applied_on",
+        (cutoff,),
+    )
+    return rows
+
+
+@mcp.tool()
+def update_status(
+    application_id: int,
+    status: Literal["applied", "interview", "offer", "rejected"],
+) -> str:
+    """Change the status of a saved application."""
+    _, _, changed = run(
+        "UPDATE applications SET status = ? WHERE id = ?", (status, application_id)
+    )
+    if not changed:
+        raise ToolError(f"No application with id {application_id}.")
+    return f"Application #{application_id} is now '{status}'."
+
+
+@mcp.tool()
+def match_skills(job_description: str, my_skills: list[str]) -> dict:
+    """Show which of your skills appear in a job description (keyword match)."""
+    skills = [s.strip() for s in my_skills if s.strip()]
+    if not job_description.strip() or not skills:
+        raise ToolError("Give a job description and at least one skill.")
+
+    def found(skill):
+        # Whole-word match, so "Java" does not match "JavaScript"
+        pattern = rf"(?<!\w){re.escape(skill)}(?!\w)"
+        return re.search(pattern, job_description, re.IGNORECASE) is not None
+
+    matched = [s for s in skills if found(s)]
+    return {
+        "matched": matched,
+        "not_mentioned": [s for s in skills if s not in matched],
+        "percent_of_your_skills_mentioned": round(100 * len(matched) / len(skills)),
+    }
+
+
+if __name__ == "__main__":
+    mcp.run()  # stdio transport
